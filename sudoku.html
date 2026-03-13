@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUDOKU</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #f5f0e8;
+    --paper: #fdfaf4;
+    --ink: #1a1208;
+    --ink-light: #6b5d4f;
+    --accent: #c0392b;
+    --accent2: #2980b9;
+    --grid-line: #c8b89a;
+    --grid-bold: #6b5d4f;
+    --selected: #fce4c8;
+    --highlight: #fef3e2;
+    --error: #fde8e8;
+    --given: #1a1208;
+    --user: #c0392b;
+    --note: #2980b9;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Mono', monospace;
+    color: var(--ink);
+    padding: 20px;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(192,57,43,0.04) 0%, transparent 50%),
+      radial-gradient(circle at 80% 80%, rgba(41,128,185,0.04) 0%, transparent 50%);
+    pointer-events: none;
+  }
+
+  .title {
+    font-family: 'Playfair Display', serif;
+    font-weight: 900;
+    font-size: clamp(2.5rem, 7vw, 4rem);
+    letter-spacing: 0.08em;
+    color: var(--ink);
+    margin-bottom: 4px;
+    position: relative;
+  }
+
+  .title::after {
+    content: '';
+    display: block;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), transparent);
+    margin-top: 4px;
+  }
+
+  .subtitle {
+    font-size: 0.7rem;
+    letter-spacing: 0.3em;
+    color: var(--ink-light);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .hud {
+    display: flex;
+    gap: 32px;
+    margin-bottom: 16px;
+    align-items: center;
+  }
+
+  .hud-item { text-align: center; }
+  .hud-label { font-size: 0.6rem; letter-spacing: 0.25em; color: var(--ink-light); text-transform: uppercase; }
+  .hud-value { font-family: 'Playfair Display', serif; font-size: 1.6rem; font-weight: 700; color: var(--ink); }
+
+  .difficulty-select {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .diff-btn {
+    padding: 5px 16px;
+    border: 1px solid var(--grid-bold);
+    background: transparent;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ink-light);
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .diff-btn:hover, .diff-btn.active {
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+
+  .game-wrap {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .board-wrap {
+    background: var(--paper);
+    padding: 12px;
+    box-shadow: 4px 4px 0 var(--grid-bold), 8px 8px 20px rgba(0,0,0,0.1);
+  }
+
+  table {
+    border-collapse: collapse;
+    border: 2px solid var(--ink);
+  }
+
+  td {
+    width: 48px;
+    height: 48px;
+    text-align: center;
+    vertical-align: middle;
+    border: 1px solid var(--grid-line);
+    position: relative;
+    cursor: pointer;
+    transition: background 0.1s;
+  }
+
+  td:nth-child(3n) { border-right: 2px solid var(--grid-bold); }
+  tr:nth-child(3n) td { border-bottom: 2px solid var(--grid-bold); }
+
+  td.selected { background: var(--selected) !important; }
+  td.highlight { background: var(--highlight); }
+  td.error { background: var(--error) !important; }
+
+  .cell-num {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .cell-num.given { color: var(--given); }
+  .cell-num.user-input { color: var(--user); }
+
+  .notes-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    width: 100%;
+    height: 100%;
+    padding: 2px;
+  }
+
+  .note {
+    font-size: 0.5rem;
+    color: var(--note);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Mono', monospace;
+    font-weight: 500;
+  }
+
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 180px;
+  }
+
+  .numpad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .num-btn {
+    aspect-ratio: 1;
+    border: 1px solid var(--grid-line);
+    background: var(--paper);
+    font-family: 'Playfair Display', serif;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    transition: all 0.15s;
+    box-shadow: 2px 2px 0 var(--grid-line);
+  }
+
+  .num-btn:hover {
+    background: var(--ink);
+    color: var(--paper);
+    box-shadow: none;
+    transform: translate(2px, 2px);
+  }
+
+  .num-btn.erase {
+    font-size: 0.75rem;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.05em;
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .action-btns {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .action-btn {
+    padding: 8px 12px;
+    border: 1px solid var(--grid-bold);
+    background: transparent;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
+    color: var(--ink);
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+
+  .action-btn:hover { background: var(--ink); color: var(--paper); }
+
+  .action-btn.note-mode { color: var(--note); border-color: var(--note); }
+  .action-btn.note-mode.active { background: var(--note); color: white; }
+
+  .section-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.25em;
+    color: var(--ink-light);
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--grid-line);
+    padding-bottom: 4px;
+  }
+
+  .win-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(245,240,232,0.95);
+    z-index: 100;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .win-overlay.show { display: flex; }
+
+  .win-title {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(2.5rem, 8vw, 5rem);
+    font-weight: 900;
+    color: var(--ink);
+  }
+
+  .win-sub { font-size: 0.8rem; letter-spacing: 0.2em; color: var(--ink-light); text-transform: uppercase; }
+
+  .mistakes-indicator {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .mistake-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--grid-line);
+    transition: background 0.3s;
+  }
+
+  .mistake-dot.filled { background: var(--accent); }
+
+  @media (max-width: 560px) {
+    td { width: 36px; height: 36px; }
+    .cell-num { font-size: 1.1rem; }
+    .note { font-size: 0.38rem; }
+    .num-btn { font-size: 1rem; }
+    .controls { min-width: 140px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="title">SUDOKU</div>
+<div class="subtitle">Puzzle classique</div>
+
+<div class="hud">
+  <div class="hud-item">
+    <div class="hud-label">Temps</div>
+    <div class="hud-value" id="timer">00:00</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Erreurs</div>
+    <div class="mistakes-indicator" id="mistakes">
+      <div class="mistake-dot" id="m0"></div>
+      <div class="mistake-dot" id="m1"></div>
+      <div class="mistake-dot" id="m2"></div>
+    </div>
+  </div>
+</div>
+
+<div class="difficulty-select">
+  <button class="diff-btn active" onclick="setDiff('facile',this)">Facile</button>
+  <button class="diff-btn" onclick="setDiff('moyen',this)">Moyen</button>
+  <button class="diff-btn" onclick="setDiff('difficile',this)">Difficile</button>
+</div>
+
+<div class="game-wrap">
+  <div class="board-wrap">
+    <table id="board"></table>
+  </div>
+
+  <div class="controls">
+    <div class="section-label">Chiffres</div>
+    <div class="numpad" id="numpad"></div>
+
+    <div class="section-label" style="margin-top:8px">Actions</div>
+    <div class="action-btns">
+      <button class="action-btn note-mode" id="noteBtn" onclick="toggleNote()">✏ Notes : OFF</button>
+      <button class="action-btn" onclick="hint()">💡 Indice</button>
+      <button class="action-btn" onclick="newGame()">↺ Nouvelle partie</button>
+    </div>
+  </div>
+</div>
+
+<div class="win-overlay" id="winOverlay">
+  <div class="win-title">Bravo !</div>
+  <div class="win-sub" id="winTime">Résolu en 00:00</div>
+  <button class="action-btn" onclick="newGame();document.getElementById('winOverlay').classList.remove('show')" style="margin-top:16px;padding:12px 32px;font-size:0.85rem">Nouvelle partie</button>
+</div>
+
+<script>
+// ---- Sudoku generator ----
+function generateSolution() {
+  const grid = Array.from({length:9}, () => Array(9).fill(0));
+  solve(grid);
+  return grid;
+}
+
+function solve(grid) {
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) {
+      if (grid[r][c] === 0) {
+        const nums = shuffle([1,2,3,4,5,6,7,8,9]);
+        for (const n of nums) {
+          if (isValid(grid, r, c, n)) {
+            grid[r][c] = n;
+            if (solve(grid)) return true;
+            grid[r][c] = 0;
+          }
+        }
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function isValid(grid, row, col, num) {
+  for (let i = 0; i < 9; i++) {
+    if (grid[row][i] === num || grid[i][col] === num) return false;
+  }
+  const br = Math.floor(row/3)*3, bc = Math.floor(col/3)*3;
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 3; c++)
+      if (grid[br+r][bc+c] === num) return false;
+  return true;
+}
+
+function shuffle(a) { for (let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; }
+
+function makePuzzle(solution, removals) {
+  const puzzle = solution.map(r => [...r]);
+  const cells = shuffle([...Array(81).keys()]);
+  let removed = 0;
+  for (const idx of cells) {
+    if (removed >= removals) break;
+    const r = Math.floor(idx/9), c = idx%9;
+    puzzle[r][c] = 0;
+    removed++;
+  }
+  return puzzle;
+}
+
+// ---- State ----
+let solution, puzzle, userGrid, notes, selected, mistakes, noteMode, timerInterval, seconds, difficulty, hints;
+difficulty = 'facile';
+
+function setDiff(d, btn) {
+  difficulty = d;
+  document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  newGame();
+}
+
+function newGame() {
+  solution = generateSolution();
+  const removals = {facile: 35, moyen: 46, difficile: 54}[difficulty];
+  puzzle = makePuzzle(solution, removals);
+  userGrid = puzzle.map(r => [...r]);
+  notes = Array.from({length:9}, () => Array.from({length:9}, () => new Set()));
+  selected = null;
+  mistakes = 0;
+  hints = 0;
+  noteMode = false;
+  seconds = 0;
+  clearInterval(timerInterval);
+  timerInterval = setInterval(() => { seconds++; updateTimer(); }, 1000);
+  updateTimer();
+  updateMistakes();
+  updateNoteBtn();
+  renderBoard();
+}
+
+function updateTimer() {
+  const m = String(Math.floor(seconds/60)).padStart(2,'0');
+  const s = String(seconds%60).padStart(2,'0');
+  document.getElementById('timer').textContent = `${m}:${s}`;
+}
+
+function updateMistakes() {
+  for (let i=0;i<3;i++) {
+    document.getElementById(`m${i}`).className = 'mistake-dot' + (i < mistakes ? ' filled' : '');
+  }
+}
+
+function updateNoteBtn() {
+  const btn = document.getElementById('noteBtn');
+  btn.textContent = `✏ Notes : ${noteMode ? 'ON' : 'OFF'}`;
+  btn.className = 'action-btn note-mode' + (noteMode ? ' active' : '');
+}
+
+function toggleNote() { noteMode = !noteMode; updateNoteBtn(); }
+
+function hint() {
+  if (!selected) return;
+  const [r,c] = selected;
+  if (puzzle[r][c] !== 0) return;
+  userGrid[r][c] = solution[r][c];
+  notes[r][c].clear();
+  hints++;
+  renderBoard();
+  checkWin();
+}
+
+function renderBoard() {
+  const table = document.getElementById('board');
+  table.innerHTML = '';
+  for (let r = 0; r < 9; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < 9; c++) {
+      const td = document.createElement('td');
+      const val = userGrid[r][c];
+      const isGiven = puzzle[r][c] !== 0;
+      const isSel = selected && selected[0]===r && selected[1]===c;
+      const isHL = selected && !isSel && (selected[0]===r || selected[1]===c || (Math.floor(selected[0]/3)===Math.floor(r/3) && Math.floor(selected[1]/3)===Math.floor(c/3)));
+      const isErr = !isGiven && val !== 0 && val !== solution[r][c];
+
+      if (isSel) td.classList.add('selected');
+      else if (isErr) td.classList.add('error');
+      else if (isHL) td.classList.add('highlight');
+
+      if (val !== 0) {
+        const span = document.createElement('span');
+        span.className = 'cell-num ' + (isGiven ? 'given' : 'user-input');
+        if (isGiven) span.style.color = 'var(--given)';
+        span.textContent = val;
+        td.appendChild(span);
+      } else if (notes[r][c].size > 0) {
+        const ng = document.createElement('div');
+        ng.className = 'notes-grid';
+        for (let n = 1; n <= 9; n++) {
+          const nd = document.createElement('div');
+          nd.className = 'note';
+          nd.textContent = notes[r][c].has(n) ? n : '';
+          ng.appendChild(nd);
+        }
+        td.appendChild(ng);
+      }
+
+      td.addEventListener('click', () => { selected = [r,c]; renderBoard(); });
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+}
+
+function inputNum(n) {
+  if (!selected) return;
+  const [r,c] = selected;
+  if (puzzle[r][c] !== 0) return;
+
+  if (noteMode) {
+    if (userGrid[r][c] === 0) {
+      if (notes[r][c].has(n)) notes[r][c].delete(n);
+      else notes[r][c].add(n);
+    }
+  } else {
+    if (n === 0) { userGrid[r][c] = 0; notes[r][c].clear(); }
+    else {
+      if (n !== solution[r][c] && userGrid[r][c] !== n) {
+        mistakes = Math.min(3, mistakes + 1);
+        updateMistakes();
+        if (mistakes >= 3) { setTimeout(gameOver, 400); }
+      }
+      userGrid[r][c] = n;
+      notes[r][c].clear();
+    }
+  }
+  renderBoard();
+  checkWin();
+}
+
+function checkWin() {
+  for (let r=0;r<9;r++)
+    for (let c=0;c<9;c++)
+      if (userGrid[r][c] !== solution[r][c]) return;
+  clearInterval(timerInterval);
+  const m = String(Math.floor(seconds/60)).padStart(2,'0');
+  const s = String(seconds%60).padStart(2,'0');
+  document.getElementById('winTime').textContent = `Résolu en ${m}:${s}`;
+  setTimeout(() => document.getElementById('winOverlay').classList.add('show'), 400);
+}
+
+function gameOver() {
+  clearInterval(timerInterval);
+  alert('3 erreurs ! Nouvelle partie...');
+  newGame();
+}
+
+// Numpad
+const numpad = document.getElementById('numpad');
+for (let n = 1; n <= 9; n++) {
+  const btn = document.createElement('button');
+  btn.className = 'num-btn';
+  btn.textContent = n;
+  btn.addEventListener('click', () => inputNum(n));
+  numpad.appendChild(btn);
+}
+const eraseBtn = document.createElement('button');
+eraseBtn.className = 'num-btn erase';
+eraseBtn.style.gridColumn = '1 / -1';
+eraseBtn.textContent = 'Effacer';
+eraseBtn.addEventListener('click', () => inputNum(0));
+numpad.appendChild(eraseBtn);
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '9') inputNum(parseInt(e.key));
+  if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') inputNum(0);
+  if (e.key === 'n' || e.key === 'N') toggleNote();
+  const dirs = {ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]};
+  if (dirs[e.key]) {
+    e.preventDefault();
+    if (!selected) { selected=[0,0]; }
+    else {
+      let [r,c] = selected;
+      r = (r + dirs[e.key][0] + 9) % 9;
+      c = (c + dirs[e.key][1] + 9) % 9;
+      selected = [r,c];
+    }
+    renderBoard();
+  }
+});
+
+newGame();
+</script>
+</body>
+</html>
